@@ -5,6 +5,36 @@ Collector debug output also shows signal counts. No application image build is n
 
 ## Architecture
 
+### At a glance
+
+```mermaid
+flowchart LR
+    Request["Incoming request"] --> Caller["Python caller"]
+    Caller -->|HTTP| Backend["Python backend"]
+
+    Caller -->|OTLP telemetry| Collector["OpenTelemetry Collector"]
+    Backend -->|OTLP telemetry| Collector
+    Collector -->|Traces| Tempo[("Tempo")]
+    Prometheus[("Prometheus")] -->|Scrape metrics| Collector
+    Collector -->|Logs| Loki[("Loki")]
+    Tempo -->|Trace-derived metrics| Prometheus
+
+    Grafana["Grafana"] -->|Query traces| Tempo
+    Grafana -->|Query metrics| Prometheus
+    Grafana -->|Query logs| Loki
+    KEDA["KEDA"] -->|Query request rate| Prometheus
+    KEDA -.->|Autoscale: 1-8 replicas| Backend
+
+    classDef services fill:#DBEAFE,stroke:#2563EB,color:#0F172A
+    classDef pipeline fill:#FEF3C7,stroke:#D97706,color:#0F172A
+    classDef storage fill:#DCFCE7,stroke:#16A34A,color:#0F172A
+    class Caller,Backend services
+    class Collector,Grafana,KEDA pipeline
+    class Tempo,Prometheus,Loki storage
+```
+
+### Detailed architecture
+
 ```mermaid
 flowchart TB
     Browser["Browser / curl<br/>Local access through nohup port-forwards"]
