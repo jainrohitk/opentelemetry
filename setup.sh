@@ -3,6 +3,12 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
+collector="${1:-otel}"
+if [[ "$#" -gt 1 || ( "$collector" != "otel" && "$collector" != "alloy" ) ]]; then
+  printf 'Usage: bash setup.sh [otel|alloy]\n' >&2
+  exit 1
+fi
+
 for tool in docker kind kubectl nohup curl; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     printf 'Missing required command: %s\n' "$tool" >&2
@@ -133,13 +139,36 @@ kube rollout restart deployment/grafana -n default
 kube rollout status deployment/grafana -n default --timeout=300s
 
 echo "Deploying Collector..."
-kube apply -f ./otel-collector.yaml
-kube wait --for=condition=Ready opentelemetrycollector/demo -n default --timeout=180s
-kube rollout status deployment/demo-collector -n default --timeout=180s
+if [[ "$collector" == "alloy" ]]; then
+  kube apply -f ./alloy.yaml
+  kube rollout restart deployment/alloy -n default
+  kube rollout status deployment/alloy -n default --timeout=180s
+  existing_collector="$(kube get opentelemetrycollector otel -n default --ignore-not-found -o name)"
+  if [[ -n "$existing_collector" ]]; then
+    kube patch opentelemetrycollector otel -n default --type merge -p '{"spec":{"replicas":0}}'
+    kube wait --for=jsonpath='{.spec.replicas}'=0 deployment/otel-collector -n default --timeout=180s
+    kube rollout status deployment/otel-collector -n default --timeout=180s
+  fi
+  collector_endpoint="http://alloy.default.svc.cluster.local:4318"
+  collector_deployment="alloy"
+else
+  kube apply -f ./otel-collector.yaml
+  kube wait --for=condition=Ready opentelemetrycollector/otel -n default --timeout=180s
+  kube wait --for=jsonpath='{.spec.replicas}'=1 deployment/otel-collector -n default --timeout=180s
+  kube rollout status deployment/otel-collector -n default --timeout=180s
+  existing_alloy="$(kube get deployment alloy -n default --ignore-not-found -o name)"
+  if [[ -n "$existing_alloy" ]]; then
+    kube scale deployment/alloy -n default --replicas=0
+  fi
+  collector_endpoint="http://otel-collector.default.svc.cluster.local:4318"
+  collector_deployment="otel-collector"
+fi
 
 echo "Configuring Python instrumentation..."
 kube create namespace python --dry-run=client -o yaml | kube apply -f -
 kube apply -f ./py-instrumentation.yaml
+kube patch instrumentation python-instrumentation -n python --type merge \
+  -p "{\"spec\":{\"exporter\":{\"endpoint\":\"$collector_endpoint\"}}}"
 
 echo "Deploying Python service..."
 kube apply -f ./py-server.yaml
@@ -178,7 +207,8 @@ start_port_forward grafana default service/grafana 3000:3000 http://127.0.0.1:30
 start_port_forward prometheus default service/prometheus 9090:9090 http://127.0.0.1:9090/-/ready
 
 echo "Setup complete. Port-forward logs and PIDs are in .port-forward/."
-echo "kubectl --context kind-mykind logs -n default deployment/demo-collector --follow --since=2m"
+echo "Collector: $collector"
+echo "kubectl --context kind-mykind logs -n default deployment/$collector_deployment --follow --since=2m"
 echo "Visit http://localhost:5000/otel-test to generate telemetry."
 echo "Visit http://localhost:5001/otel-test to trace python-client -> python-server."
 echo "Open http://localhost:3000 and use Explore > Tempo to search traces."

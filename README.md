@@ -14,10 +14,11 @@ flowchart LR
     Request["Incoming request"] --> Caller["Python caller"]
     Caller -->|HTTP| Backend["Python backend"]
 
-    Caller -->|OTLP telemetry| Collector["OpenTelemetry Collector"]
+    Caller -->|OTLP telemetry| Collector["OTel Collector / Alloy"]
     Backend -->|OTLP telemetry| Collector
     Collector -->|Traces| Tempo[("Tempo")]
     Prometheus[("Prometheus")] -->|Scrape metrics| Collector
+    Collector -->|Remote write: Alloy| Prometheus
     Collector -->|Logs| Loki[("Loki")]
     Tempo -->|Trace-derived metrics| Prometheus
 
@@ -37,6 +38,7 @@ flowchart LR
 
 The **OpenTelemetry Operator** injects Python instrumentation into annotated Pods.
 The **Collector** receives their telemetry and routes it to the backends.
+Use the default OpenTelemetry Collector or the optional **Grafana Alloy** collector.
 
 ### How zero-code instrumentation works
 
@@ -96,6 +98,32 @@ in the script target `kind-mykind`.
 in `.port-forward/`. Setup restarts components, clearing temporary telemetry data.
 If an existing Operator or KEDA version differs from the pinned version, the
 script stops for manual review.
+
+The OTel resource is named `otel`; the Operator generates the Service and
+Deployment `otel-collector`, with OTLP HTTP at
+`http://otel-collector.default.svc.cluster.local:4318`.
+If upgrading from the old `demo` resource, remove it after setup succeeds:
+`kubectl --context kind-mykind delete opentelemetrycollector demo -n default`.
+
+### Optional: use Grafana Alloy
+
+```bash
+bash setup.sh alloy
+```
+
+Switch back with `bash setup.sh otel`. The script starts the selected collector,
+scales the inactive one to zero if installed, updates the Instrumentation's OTLP
+endpoint, and recreates the Python Pods. Stop recorded port-forwards before switching.
+
+**What changes?** [alloy.yaml](./alloy.yaml) uses Alloy's native configuration
+syntax and remote-writes metrics to Prometheus, instead of exposing a scrape
+endpoint. Resource labels and metric suffixes are preserved for the existing
+Grafana queries and KEDA scaler.
+
+**What stays the same?** Python code, injection annotations, OTLP protocol,
+Tempo, Loki, Grafana data sources, and KEDA configuration. Prometheus already
+enables remote-write ingestion; its unused OTel scrape target shows down in Alloy mode.
+Alloy logs report operational errors rather than the OTel Collector's debug signal counts.
 
 ## 2. Generate traffic
 
@@ -159,6 +187,7 @@ Scale-down uses the default five-minute stabilization window.
 | [otel-operator.yaml](./otel-operator.yaml), [py-instrumentation.yaml](./py-instrumentation.yaml) | Operator installation and Python auto-instrumentation |
 | [py-client.yaml](./py-client.yaml), [py-server.yaml](./py-server.yaml) | Communicating Python services |
 | [otel-collector.yaml](./otel-collector.yaml) | Receive and route traces, metrics, and logs |
+| [alloy.yaml](./alloy.yaml) | Optional Alloy collector using the same telemetry backends |
 | [tempo.yaml](./tempo.yaml), [prometheus.yaml](./prometheus.yaml), [loki.yaml](./loki.yaml) | Telemetry storage and service-graph metrics |
 | [grafana.yaml](./grafana.yaml) | Grafana with provisioned data sources |
 | [keda-scaler.yaml](./keda-scaler.yaml) | Request-rate autoscaling |

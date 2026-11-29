@@ -5,7 +5,7 @@ metadata:
   namespace: python
 spec:
   exporter:
-    endpoint: http://demo-collector.default.svc.cluster.local:4318
+    endpoint: http://otel-collector.default.svc.cluster.local:4318
   propagators:
     - tracecontext
     - baggage
