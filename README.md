@@ -9,6 +9,12 @@ and Loki store the data, while Grafana visualizes it.
 
 ## Architecture
 
+**Choose your collector:** both options work with the same Python services and
+Grafana stack. Only the selected collector runs.
+
+- **OpenTelemetry Collector (default):** `bash setup.sh otel`
+- **Grafana Alloy:** `bash setup.sh alloy`
+
 ```mermaid
 flowchart LR
     Request["Incoming request"] --> Caller["Python caller"]
