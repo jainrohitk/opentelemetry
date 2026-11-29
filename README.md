@@ -166,24 +166,17 @@ Scale-down uses the default five-minute stabilization window.
 
 ## If something is missing
 
-- **No telemetry:** generate fresh traffic, check the Grafana time range, and
-  inspect Collector logs:
-  `kubectl --context kind-mykind logs -n default deployment/demo-collector --tail=100`.
-- **Pods fail to start or restart:** inspect Pod events and application logs.
-  Python dependencies download at startup; network failures or excessive load
-  can cause failures.
-- **Local URL stops working:** check `.port-forward/` logs. Port-forwards can exit
-  when Pods are replaced; stop any surviving recorded forwards before rerunning setup.
-- **No scaling:** run
-  `kubectl --context kind-mykind describe scaledobject python-server -n python`
-  and confirm non-root traffic is reaching the backend.
+- **No telemetry:** send fresh traffic, check Grafana's time range and Collector logs.
+- **Pod failures:** check events and app logs for dependency-download or load issues.
+- **Broken URLs:** check `.port-forward/` logs; stop surviving forwards before rerunning setup.
+- **No scaling:** inspect the ScaledObject and confirm non-root backend traffic.
 
 ## Local demo only
 
-Storage is temporary: replacing storage Pods loses their data. Grafana allows
-anonymous Editor access, and telemetry endpoints are unauthenticated. Keep access
-local; this setup and Flask's development server are not production-ready.
-Logs here are exported Python logging records, not arbitrary container stdout.
+- **Temporary storage:** data is lost when storage Pods are replaced.
+- **Keep access local:** anonymous Grafana Editor access, unauthenticated telemetry,
+  and Flask's development server are not production-ready.
+- **Application logs only:** Python logging records, not arbitrary container stdout.
 
 Learn more: [OpenTelemetry](https://opentelemetry.io/docs/what-is-opentelemetry/),
 [Python auto-instrumentation](https://opentelemetry.io/docs/platforms/kubernetes/operator/automatic/),
